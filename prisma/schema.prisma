@@ -1,0 +1,681 @@
+// Prisma Schema for Hayya Backend
+// Movie and Cinema Schedule Data Sync
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// Data Source Enum - Identifies where the data comes from
+enum DataSource {
+  VISTA
+  BRIDZE
+  SHOW_BIZZ
+}
+
+// Movie Model
+model m_movie {
+  movie_id          String   @id @default(uuid())
+  movie_title       String
+  movie_title_alt   String?
+  movie_description String?
+  movie_short_synopsis String?
+  movie_synopsis_alt String?
+  movie_release_date DateTime
+  movie_duration    Int      // Duration in minutes
+  fk_rating_id      String?  // Foreign key to rating table
+  movie_rating_description String?
+  movie_rating_numeric Float? // Parsed numeric rating if available
+  fk_language_id    String?  // Primary language foreign key
+  movie_poster_url   String?
+  movie_trailer_url   String?
+  movie_website_url   String?
+  movie_film_name_url String?
+  movie_external_id  String?  // ID from external API (e.g., TMDB)
+  movie_data_source  DataSource @default(VISTA) // Source of the data (VISTA, BRIDZE, SHOW_BIZZ)
+  movie_short_code   String?
+  movie_ho_film_code String?
+  movie_corporate_film_id String?
+  movie_edi_code     String?
+  movie_twitter_tag   String?
+  movie_distributor_name String?
+  movie_government_code String?
+  movie_film_web_id   String?
+  movie_movie_xchange_code String?
+  movie_is_coming_soon Boolean @default(false)
+  movie_is_scheduled_at_cinema Boolean @default(false)
+  // Customer rating statistics (from CustomerRatingStatistics)
+  movie_customer_rating_count Int @default(0) // RatingCount
+  movie_customer_rating_average_score Float? // AverageScore (nullable)
+  // Customer trailer rating statistics (from CustomerRatingTrailerStatistics)
+  movie_customer_trailer_rating_count Int @default(0) // RatingCount
+  movie_customer_trailer_rating_liked_count Int @default(0) // RatingCountLiked
+  movie_synced_at    DateTime @default(now())
+  movie_created_at   DateTime @default(now())
+  movie_updated_at   DateTime @updatedAt
+
+  // Relations
+  rating            m_rating?     @relation(fields: [fk_rating_id], references: [rating_id], onDelete: SetNull)
+  language          m_language?   @relation(fields: [fk_language_id], references: [language_id], onDelete: SetNull)
+  genres            r_movie_genre[]  // Many-to-many: movie can have multiple genres
+  languages         r_movie_language[]  // Many-to-many: movie can have multiple languages
+  countries         r_movie_country[]  // Many-to-many: movie available in multiple countries
+  format_codes      r_movie_format_code[]  // Many-to-many: movie can have multiple format codes
+  schedules         m_session[]
+
+  @@unique([movie_external_id, movie_data_source]) // External ID is unique per data source
+  @@index([movie_external_id])
+  @@index([movie_data_source])
+  @@index([movie_release_date])
+  @@index([movie_title])
+  @@index([movie_ho_film_code])
+  @@index([movie_short_code])
+  @@index([fk_rating_id])
+  @@index([fk_language_id])
+}
+
+// Cinema Model
+model m_cinema {
+  cinema_id         String   @id @default(uuid())
+  cinema_name       String
+  cinema_name_alt   String?
+  cinema_address    String
+  cinema_address2   String?
+  cinema_city       String
+  cinema_capacity   Int
+  cinema_external_id String?  // ID from external API (e.g., "0018", "0028")
+  cinema_data_source  DataSource @default(VISTA) // Source of the data (VISTA, BRIDZE, SHOW_BIZZ)
+  cinema_national_id String?
+  cinema_phone_number String?
+  cinema_email_address String?
+  cinema_latitude   Float?
+  cinema_longitude  Float?
+  cinema_parking_info String?
+  cinema_public_transport String?
+  cinema_loyalty_code String?
+  cinema_description String?
+  cinema_description_alt String?
+  cinema_currency_code String?
+  cinema_time_zone_id String?
+  cinema_hopk        String?
+  cinema_is_gift_store Boolean @default(false)
+  cinema_has_concessions Boolean @default(false)
+  cinema_allow_print_at_home_bookings Boolean @default(false)
+  cinema_allow_online_voucher_validation Boolean @default(false)
+  cinema_display_sofa_seats Boolean @default(false)
+  cinema_tips_compulsory Boolean @default(false)
+  cinema_tip_percentages String?
+  cinema_server_name String?
+  cinema_is_in_touch_enabled Boolean @default(false)
+  cinema_is_get_help_enabled Boolean @default(false)
+  cinema_primary_data_language String?
+  cinema_alternate_data_language1 String?
+  cinema_alternate_data_language2 String?
+  cinema_alternate_data_language3 String?
+  cinema_synced_at   DateTime @default(now())
+  cinema_created_at  DateTime @default(now())
+  cinema_updated_at  DateTime @updatedAt
+
+  // Relations
+  schedules  m_session[]
+  facilities r_cinema_facility[]  // Many-to-many: cinema can have multiple facilities
+
+  @@unique([cinema_external_id, cinema_data_source]) // External ID is unique per data source
+  @@index([cinema_city])
+  @@index([cinema_name])
+  @@index([cinema_external_id])
+  @@index([cinema_data_source])
+  @@index([cinema_national_id])
+}
+
+// Schedule/Showtime Model
+model m_session {
+  session_id             String   @id @default(uuid())
+  fk_movie_id       String
+  fk_cinema_id      String
+  session_external_id    String?  // Composite ID from external API (e.g., "0018-261828")
+  session_vista_session_id String? // Session ID from Vista API (e.g., "261828")
+  session_data_source    DataSource @default(VISTA) // Source of the data (VISTA, BRIDZE, SHOW_BIZZ)
+  session_show_time      DateTime
+  session_available_seats Int
+  session_price          Float
+  session_language       String?
+  session_format         String?  // 2D, 3D, IMAX, etc.
+  session_format_hopk    String?
+  session_screen_name    String?
+  session_screen_name_alt String?
+  session_screen_number   Int?
+  session_area_category_codes Json? // Array of area category codes
+  session_price_group_code String?
+  session_is_allocated_seating Boolean @default(false)
+  session_allow_child_admits Boolean @default(false)
+  session_allow_complimentary_tickets Boolean @default(false)
+  session_allow_ticket_sales Boolean @default(true)
+  session_event_id       String?
+  session_global_event_id String?
+  session_cinema_operator_code String?
+  session_sales_channels String? // Semicolon-separated string
+  session_attributes_names Json? // Array of session attribute names
+  session_concept_attributes_names Json? // Array of concept attribute names
+  session_has_dynamically_priced_tickets_available Boolean @default(false)
+  session_play_through_id String?
+  session_business_date  DateTime?
+  session_display_priority Int?
+  session_group_sessions_by_attribute Boolean @default(false)
+  session_soldout_status Int?
+  session_type_code      String?
+  session_in_seat_delivery_fee Float?
+  session_synced_at       DateTime @default(now())
+  session_created_at      DateTime @default(now())
+  session_updated_at      DateTime @updatedAt
+
+  // Relations
+  movie_relation         m_movie    @relation(fields: [fk_movie_id], references: [movie_id], onDelete: Cascade)
+  cinema_relation        m_cinema   @relation(fields: [fk_cinema_id], references: [cinema_id], onDelete: Cascade)  
+
+  @@unique([session_external_id, session_data_source]) // External ID is unique per data source
+  @@index([fk_movie_id])
+  @@index([fk_cinema_id])
+  @@index([session_show_time])
+  @@index([session_external_id])
+  @@index([session_data_source])
+  @@index([session_vista_session_id])
+  @@index([fk_movie_id, fk_cinema_id, session_show_time])
+}
+
+// Rating Model
+model m_rating {
+  rating_id          String   @id @default(uuid())
+  rating_external_id String?  @unique // ID from Vista API (if available)
+  rating_code        String   @unique // Rating code like "PG", "PG13", "18+", "R"
+  rating_name        String   // Full name like "Parental Guidance", "Restricted"
+  rating_description String?
+  rating_min_age     Int?     // Minimum age requirement
+  rating_synced_at   DateTime @default(now())
+  rating_created_at  DateTime @default(now())
+  rating_updated_at  DateTime @updatedAt
+
+  // Relations
+  movies             m_movie[]
+
+  @@index([rating_code])
+  @@index([rating_external_id])
+}
+
+// Film Genre Model
+model m_genre {
+  genre_id          String   @id @default(uuid())
+  genre_external_id String   @unique // ID from Vista API (e.g., "0000000001")
+  genre_name        String
+  genre_description String?
+  genre_synced_at    DateTime @default(now())
+  genre_created_at   DateTime @default(now())
+  genre_updated_at   DateTime @updatedAt
+
+  // Relations
+  movies            r_movie_genre[]
+
+  @@index([genre_external_id])
+  @@index([genre_name])
+}
+
+// Language Model
+model m_language {
+  language_id          String   @id @default(uuid())
+  language_external_id String   @unique // ID from Vista API (e.g., "1", "2")
+  language_file_name    String   // File name like "INTENG", "SPNLAT"
+  language_ietf_tag     String?  // IETF language tag like "en", "es-419", null
+  language_synced_at    DateTime @default(now())
+  language_created_at   DateTime @default(now())
+  language_updated_at   DateTime @updatedAt
+
+  // Relations
+  movies_as_primary    m_movie[]  // Movies with this as primary language
+  movies               r_movie_language[]  // Movies with this language (many-to-many)
+
+  @@index([language_external_id])
+  @@index([language_file_name])
+  @@index([language_ietf_tag])
+}
+
+// Country Model
+model m_country {
+  country_id               String   @id @default(uuid())
+  country_external_id       String   @unique // ID from Vista API (e.g., "7", "8")
+  country_name             String   // Country name like "Afghan", "American"
+  country_name_alt          String?  // Alternative name
+  country_preference_type_id String   // Preference type ID from Vista API (typically "4" for countries)
+  // Country-specific fields
+  country_iso_code          String?  // ISO 3166-1 alpha-2 country code (e.g., "AF", "US", "GB")
+  country_iso_code3         String?  // ISO 3166-1 alpha-3 country code (e.g., "AFG", "USA", "GBR")
+  country_iso_numeric      String?  // ISO 3166-1 numeric country code (e.g., "004", "840", "826")
+  country_country_code      String?  // Alternative country code
+  country_language_code     String?  // Primary language code for the country
+  country_synced_at         DateTime @default(now())
+  country_created_at        DateTime @default(now())
+  country_updated_at        DateTime @updatedAt
+
+  // Relations
+  movies            r_movie_country[]  // Movies available in this country
+
+  @@index([country_external_id])
+  @@index([country_name])
+  @@index([country_preference_type_id])
+  @@index([country_iso_code])
+}
+
+// Movie-Genre Relation Table (Many-to-Many)
+// A movie can have multiple genres (e.g., Action + Adventure + Sci-Fi)
+model r_movie_genre {
+  movie_genre_id    String   @id @default(uuid())
+  fk_movie_id      String
+  fk_genre_id      String
+  movie_genre_created_at DateTime @default(now())
+
+  // Relations
+  movie            m_movie  @relation(fields: [fk_movie_id], references: [movie_id], onDelete: Cascade)
+  genre            m_genre  @relation(fields: [fk_genre_id], references: [genre_id], onDelete: Cascade)
+
+  @@unique([fk_movie_id, fk_genre_id])
+  @@index([fk_movie_id])
+  @@index([fk_genre_id])
+  @@map("r_movie_genre")
+}
+
+// Movie-Language Relation Table (Many-to-Many)
+// A movie can be available in multiple languages (in addition to primary language)
+model r_movie_language {
+  movie_language_id    String   @id @default(uuid())
+  fk_movie_id         String
+  fk_language_id      String
+  movie_language_created_at DateTime @default(now())
+
+  // Relations
+  movie               m_movie    @relation(fields: [fk_movie_id], references: [movie_id], onDelete: Cascade)
+  language            m_language @relation(fields: [fk_language_id], references: [language_id], onDelete: Cascade)
+
+  @@unique([fk_movie_id, fk_language_id])
+  @@index([fk_movie_id])
+  @@index([fk_language_id])
+  @@map("r_movie_language")
+}
+
+// Movie-Country Relation Table (Many-to-Many)
+// A movie can be available in multiple countries
+model r_movie_country {
+  movie_country_id    String   @id @default(uuid())
+  fk_movie_id        String
+  fk_country_id      String
+  movie_country_created_at DateTime @default(now())
+
+  // Relations
+  movie              m_movie  @relation(fields: [fk_movie_id], references: [movie_id], onDelete: Cascade)
+  country            m_country @relation(fields: [fk_country_id], references: [country_id], onDelete: Cascade)
+
+  @@unique([fk_movie_id, fk_country_id])
+  @@index([fk_movie_id])
+  @@index([fk_country_id])
+  @@map("r_movie_country")
+}
+
+// Format Code Model
+// Stores format codes like "VS00000001", "IMAX", "3D", etc.
+model m_format_code {
+  format_code_id          String   @id @default(uuid())
+  format_code_external_id String   @unique // Format code from Vista API (e.g., "VS00000001")
+  format_code_name        String?  // Human-readable name if available
+  format_code_description String?
+  format_code_created_at  DateTime @default(now())
+  format_code_updated_at  DateTime @updatedAt
+
+  // Relations
+  movies                  r_movie_format_code[]
+
+  @@index([format_code_external_id])
+  @@map("m_format_code")
+}
+
+// Movie-Format Code Relation Table (Many-to-Many)
+// A movie can have multiple format codes (e.g., "VS00000001", "IMAX", "3D")
+model r_movie_format_code {
+  movie_format_code_id    String   @id @default(uuid())
+  fk_movie_id             String
+  fk_format_code_id       String
+  movie_format_code_created_at DateTime @default(now())
+
+  // Relations
+  movie                   m_movie      @relation(fields: [fk_movie_id], references: [movie_id], onDelete: Cascade)
+  format_code             m_format_code @relation(fields: [fk_format_code_id], references: [format_code_id], onDelete: Cascade)
+
+  @@unique([fk_movie_id, fk_format_code_id])
+  @@index([fk_movie_id])
+  @@index([fk_format_code_id])
+  @@map("r_movie_format_code")
+}
+
+// Facility Model
+// Stores cinema facilities like "Gift Store", "Concessions", etc.
+model m_facility {
+  facility_id          String   @id @default(uuid())
+  facility_name        String   @unique // Facility name (e.g., "Gift Store", "Concessions")
+  facility_description String?
+  facility_created_at  DateTime @default(now())
+  facility_updated_at  DateTime @updatedAt
+
+  // Relations
+  cinemas              r_cinema_facility[]
+
+  @@index([facility_name])
+  @@map("m_facility")
+}
+
+// Cinema-Facility Relation Table (Many-to-Many)
+// A cinema can have multiple facilities (e.g., "Gift Store", "Concessions")
+model r_cinema_facility {
+  cinema_facility_id    String   @id @default(uuid())
+  fk_cinema_id          String
+  fk_facility_id        String
+  cinema_facility_created_at DateTime @default(now())
+
+  // Relations
+  cinema                m_cinema    @relation(fields: [fk_cinema_id], references: [cinema_id], onDelete: Cascade)
+  facility              m_facility  @relation(fields: [fk_facility_id], references: [facility_id], onDelete: Cascade)
+
+  @@unique([fk_cinema_id, fk_facility_id])
+  @@index([fk_cinema_id])
+  @@index([fk_facility_id])
+  @@map("r_cinema_facility")
+}
+
+// ============================================
+// Vista API Raw Data Log Tables (v_ prefix)
+// ============================================
+// These tables store all fields from Vista API responses as individual columns
+
+// Vista Films Raw Data - All fields from VistaFilm interface
+model v_films {
+  v_film_id          String   @id @default(uuid())
+  v_film_external_id String   // Vista API film ID (e.g., "HO00006437")
+  
+  // Core fields from VistaFilm
+  v_film_id_field    String?  // ID from Vista API
+  v_film_short_code  String?
+  v_film_title       String?
+  v_film_title_alt   String?
+  v_film_rating      String?
+  v_film_rating_description String?
+  v_film_rating_alt  String?
+  v_film_rating_description_alt String?
+  v_film_synopsis    String?  @db.Text
+  v_film_synopsis_alt String? @db.Text
+  v_film_short_synopsis String? @db.Text
+  v_film_short_synopsis_alt String? @db.Text
+  v_film_ho_film_code String?
+  v_film_corporate_film_id String?
+  v_film_run_time    Int?     // Duration in minutes
+  v_film_opening_date DateTime?
+  v_film_graphic_url String?  @db.Text
+  v_film_film_name_url String? @db.Text
+  v_film_trailer_url String?  @db.Text
+  v_film_website_url String?  @db.Text
+  v_film_is_coming_soon Boolean?
+  v_film_is_scheduled_at_cinema Boolean?
+  v_film_genre_id    String?
+  v_film_genre_id2   String?
+  v_film_genre_id3   String?
+  v_film_edi_code    String?
+  v_film_format_codes Json?   // Array of format codes
+  v_film_twitter_tag String?
+  v_film_distributor_name String?
+  v_film_government_code String?
+  v_film_film_web_id String?
+  v_film_movie_xchange_code String?
+  v_film_additional_urls Json? // Array of URLs
+  v_film_title_translations Json?
+  v_film_short_synopsis_translations Json?
+  v_film_rating_description_translations Json?
+  v_film_synopsis_translations Json?
+  v_film_customer_rating_statistics Json? // { RatingCount, AverageScore }
+  v_film_customer_rating_trailer_statistics Json? // { RatingCount, RatingCountLiked }
+  
+  // Legacy fields
+  v_film_film_id     String?
+  v_film_film_code   String?
+  v_film_description String?  @db.Text
+  
+  v_film_synced_at   DateTime @default(now())
+  v_film_created_at  DateTime @default(now())
+
+  @@index([v_film_external_id])
+  @@index([v_film_id_field])
+  @@index([v_film_ho_film_code])
+  @@index([v_film_short_code])
+  @@index([v_film_synced_at])
+  @@map("v_films")
+}
+
+// Vista Sessions Raw Data - All fields from VistaSession interface
+model v_sessions {
+  v_session_id          String   @id @default(uuid())
+  v_session_external_id  String?  // Vista API session ID (e.g., "0018-261828")
+  
+  // Core fields from VistaSession
+  v_session_id_field    String?  // ID from Vista API
+  v_session_cinema_id    String?
+  v_session_scheduled_film_id String?
+  v_session_session_id   String?
+  v_session_showtime     DateTime?
+  v_session_seats_available Int?
+  v_session_screen_name  String?
+  v_session_screen_name_alt String?
+  v_session_screen_number Int?
+  v_session_format_code  String?
+  v_session_format_hopk  String?
+  v_session_area_category_codes Json? // Array of codes
+  v_session_price_group_code String?
+  v_session_minimum_ticket_price_in_cents Int?
+  v_session_is_allocated_seating Boolean?
+  v_session_allow_child_admits Boolean?
+  v_session_allow_complimentary_tickets Boolean?
+  v_session_allow_ticket_sales Boolean?
+  v_session_event_id     String?
+  v_session_global_event_id String?
+  v_session_cinema_operator_code String?
+  v_session_sales_channels String? @db.Text
+  v_session_attributes_names Json? // Array of names
+  v_session_concept_attributes_names Json? // Array of names
+  v_session_has_dynamically_priced_tickets_available Boolean?
+  v_session_play_through_id String?
+  v_session_business_date DateTime?
+  v_session_display_priority Int?
+  v_session_group_sessions_by_attribute Boolean?
+  v_session_soldout_status Int?
+  v_session_type_code    String?
+  v_session_in_seat_delivery_fee Int? // In cents
+  
+  // Legacy fields
+  v_session_film_id     String?
+  v_session_film_code   String?
+  v_session_site_id     String?
+  v_session_total_seats Int?
+  v_session_price       Float?
+  v_session_language    String?
+  v_session_format      String?
+  
+  v_session_synced_at    DateTime @default(now())
+  v_session_created_at   DateTime @default(now())
+
+  @@index([v_session_external_id])
+  @@index([v_session_id_field])
+  @@index([v_session_cinema_id])
+  @@index([v_session_scheduled_film_id])
+  @@index([v_session_showtime])
+  @@index([v_session_synced_at])
+  @@map("v_sessions")
+}
+
+// Vista Cinemas/Sites Raw Data - All fields from VistaCinema interface
+model v_cinemas {
+  v_cinema_id          String   @id @default(uuid())
+  v_cinema_external_id String   // Vista API cinema ID (e.g., "0018", "0028")
+  
+  // Core fields from VistaCinema
+  v_cinema_id_field    String?  // ID from Vista API
+  v_cinema_cinema_national_id String?
+  v_cinema_name        String?
+  v_cinema_name_alt    String?
+  v_cinema_phone_number String?
+  v_cinema_email_address String?
+  v_cinema_address1    String?  @db.Text
+  v_cinema_address2    String?  @db.Text
+  v_cinema_city        String?
+  v_cinema_latitude    Float?
+  v_cinema_longitude   Float?
+  v_cinema_parking_info String? @db.Text
+  v_cinema_loyalty_code String?
+  v_cinema_is_gift_store Boolean?
+  v_cinema_description String?  @db.Text
+  v_cinema_description_alt String? @db.Text
+  v_cinema_public_transport String? @db.Text
+  v_cinema_currency_code String?
+  v_cinema_allow_print_at_home_bookings Boolean?
+  v_cinema_allow_online_voucher_validation Boolean?
+  v_cinema_display_sofa_seats Boolean?
+  v_cinema_time_zone_id String?
+  v_cinema_hopk        String?
+  v_cinema_name_translations Json?
+  v_cinema_description_translations Json?
+  v_cinema_parking_info_translations Json?
+  v_cinema_public_transport_translations Json?
+  v_cinema_tips_compulsory Boolean?
+  v_cinema_tip_percentages String?
+  v_cinema_server_name String?
+  v_cinema_is_in_touch_enabled Boolean?
+  v_cinema_is_get_help_enabled Boolean?
+  v_cinema_primary_data_language String?
+  v_cinema_alternate_data_language1 String?
+  v_cinema_alternate_data_language2 String?
+  v_cinema_alternate_data_language3 String?
+  v_cinema_has_concessions Boolean?
+  
+  // Legacy fields
+  v_cinema_site_id     String?
+  v_cinema_capacity    Int?
+  v_cinema_facilities  Json?   // Array of facilities
+  
+  v_cinema_synced_at   DateTime @default(now())
+  v_cinema_created_at  DateTime @default(now())
+
+  @@index([v_cinema_external_id])
+  @@index([v_cinema_id_field])
+  @@index([v_cinema_cinema_national_id])
+  @@index([v_cinema_synced_at])
+  @@map("v_cinemas")
+}
+
+// Vista Clients Raw Data - All fields from VistaClient interface
+model v_clients {
+  v_client_id          String   @id @default(uuid())
+  v_client_external_id String?  // Vista API client ID (IP address or identifier)
+  
+  // Core fields from VistaClient
+  v_client_id_field      String?  // ID from Vista API
+  v_client_client_class  String?
+  v_client_workstation_code String?
+  
+  v_client_synced_at   DateTime @default(now())
+  v_client_created_at  DateTime @default(now())
+
+  @@index([v_client_external_id])
+  @@index([v_client_id_field])
+  @@index([v_client_synced_at])
+  @@map("v_clients")
+}
+
+// Vista Clubs Raw Data - All fields from VistaClub interface
+model v_clubs {
+  v_club_id          String   @id @default(uuid())
+  v_club_external_id String   // Vista API club ID
+  
+  // Core fields from VistaClub
+  v_club_id_field    String?  // ID from Vista API
+  v_club_name        String?
+  v_club_name_alt    String?
+  v_club_primary_language_tag String?
+  v_club_levels       Json?   // Array of VistaClubLevel
+  v_club_name_translations Json?
+  
+  v_club_synced_at   DateTime @default(now())
+  v_club_created_at  DateTime @default(now())
+
+  @@index([v_club_external_id])
+  @@index([v_club_id_field])
+  @@index([v_club_synced_at])
+  @@map("v_clubs")
+}
+
+// Vista Film Genres Raw Data - All fields from VistaFilmGenre interface
+model v_film_genres {
+  v_film_genre_id          String   @id @default(uuid())
+  v_film_genre_external_id String   // Vista API genre ID (e.g., "0000000001")
+  
+  // Core fields from VistaFilmGenre
+  v_film_genre_id_field    String?  // ID from Vista API
+  v_film_genre_name        String?
+  v_film_genre_description String?  @db.Text
+  v_film_genre_name_translations Json?
+  v_film_genre_description_translations Json?
+  
+  v_film_genre_synced_at   DateTime @default(now())
+  v_film_genre_created_at  DateTime @default(now())
+
+  @@index([v_film_genre_external_id])
+  @@index([v_film_genre_id_field])
+  @@index([v_film_genre_synced_at])
+  @@map("v_film_genres")
+}
+
+// Vista Languages Raw Data - All fields from VistaLanguage interface
+model v_languages {
+  v_language_id          String   @id @default(uuid())
+  v_language_external_id String   // Vista API language ID (e.g., "1", "2")
+  
+  // Core fields from VistaLanguage
+  v_language_id_field    String?  // ID from Vista API
+  v_language_file_name   String?
+  v_language_ietf_tag    String?
+  
+  v_language_synced_at    DateTime @default(now())
+  v_language_created_at   DateTime @default(now())
+
+  @@index([v_language_external_id])
+  @@index([v_language_id_field])
+  @@index([v_language_file_name])
+  @@index([v_language_synced_at])
+  @@map("v_languages")
+}
+
+// Vista Countries/Preferences Raw Data - All fields from VistaPreference interface
+model v_countries {
+  v_country_id          String   @id @default(uuid())
+  v_country_external_id String   // Vista API country/preference ID (e.g., "7", "8")
+  
+  // Core fields from VistaPreference
+  v_country_id_field    String?  // ID from Vista API
+  v_country_name        String?
+  v_country_name_alt    String?
+  v_country_preference_type_id String?
+  
+  v_country_synced_at   DateTime @default(now())
+  v_country_created_at  DateTime @default(now())
+
+  @@index([v_country_external_id])
+  @@index([v_country_id_field])
+  @@index([v_country_preference_type_id])
+  @@index([v_country_synced_at])
+  @@map("v_countries")
+}
